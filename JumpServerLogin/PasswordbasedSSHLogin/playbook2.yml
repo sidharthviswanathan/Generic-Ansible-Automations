@@ -1,0 +1,73 @@
+- name: Build dynamic inventory from env file
+  hosts: localhost
+  gather_facts: false
+
+  vars_files:
+    - "{{ playbook_dir }}/../../passwords.yml"
+
+  vars:
+    env_file: "{{ playbook_dir }}/../../.env"
+
+    jump_host: "{{ lookup('ansible.builtin.ini', 'JUMP_HOST type=properties file=' ~ env_file) }}"
+    jump_user: "{{ lookup('ansible.builtin.ini', 'JUMP_USER type=properties file=' ~ env_file) }}"
+    target_host: "{{ lookup('ansible.builtin.ini', 'TARGET_HOST type=properties file=' ~ env_file) }}"
+    target_user: "{{ lookup('ansible.builtin.ini', 'TARGET_USER type=properties file=' ~ env_file) }}"
+
+  tasks:
+    - name: Add target host through jump host
+      ansible.builtin.add_host:
+        name: target
+        groups: target_via_jump
+
+        ansible_connection: ssh
+        ansible_host: "{{ target_host }}"
+        ansible_user: "{{ target_user }}"
+        ansible_password: "{{ target_password }}"
+
+        ansible_ssh_common_args: >-
+          -o StrictHostKeyChecking=no
+          -o UserKnownHostsFile=/dev/null
+          -o ProxyCommand="sshpass -p {{ jump_password | quote }} ssh
+          -o StrictHostKeyChecking=no
+          -o UserKnownHostsFile=/dev/null
+          -o PreferredAuthentications=password
+          -o PubkeyAuthentication=no
+          -W %h:%p {{ jump_user }}@{{ jump_host }}"
+      no_log: true
+
+
+- name: Use SSH connection to target through jump host
+  hosts: target_via_jump
+  gather_facts: false
+
+  tasks:
+    - name: Confirm SSH connectivity
+      ansible.builtin.ping:
+
+    - name: Run whoami on target
+      ansible.builtin.command: whoami
+      register: whoami_result
+
+    - name: Show whoami result
+      ansible.builtin.debug:
+        var: whoami_result.stdout
+
+    - name: Run hostname on target
+      ansible.builtin.command: hostname
+      register: hostname_result
+
+    - name: Show hostname result
+      ansible.builtin.debug:
+        var: hostname_result.stdout
+
+    - name: Run multiple shell commands on target
+      ansible.builtin.shell: |
+        echo "Current user: $(whoami)"
+        echo "Hostname: $(hostname)"
+        echo "Date: $(date)"
+        uptime
+      register: shell_result
+
+    - name: Show shell output
+      ansible.builtin.debug:
+        var: shell_result.stdout_lines

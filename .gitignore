@@ -1,0 +1,4 @@
+venv/
+**/.env
+**/.vault-pass
+**/passwords.yml
